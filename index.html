@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sound Change — 歷史語言學音變模擬</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#10141c;color:#e8ecf4}
+header,main,footer{max-width:1040px;margin:auto;padding:16px}h1{margin:4px 0}.sub{color:#a9b4c8;line-height:1.65}
+main{display:grid;gap:14px;padding-top:0}.card{background:#181f2c;border:1px solid #2c3a52;border-radius:14px;padding:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}button,select,input,textarea{font:inherit}
+button{background:#2b5ea7;color:#fff;border:1px solid #4a84cc;border-radius:9px;padding:8px 12px;cursor:pointer}
+button:hover{background:#c96a1e;border-color:#e08a2e}button.alt{background:#24314a}
+select{background:#10141c;color:#fff;border:1px solid #4a84cc;border-radius:8px;padding:7px}
+textarea{background:#0c0f16;color:#ffe9b0;border:1px solid #2c3a52;border-radius:10px;padding:10px;width:100%;line-height:1.7;font-family:ui-monospace,Menlo,monospace}
+label{font-size:.9rem;color:#c4d0e4}
+table{width:100%;border-collapse:collapse;font-size:.95rem}td,th{padding:6px 8px;border-bottom:1px solid #2c3a52;text-align:left}
+.mono{font-family:ui-monospace,Menlo,monospace}.chg{color:#ffcf7a;font-weight:700}.err{color:#ff9a9a;white-space:pre-wrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+footer{color:#8d99b0;font-size:.82rem;line-height:1.7}.warn{color:#ffcf7a}
+details{margin-top:8px}summary{cursor:pointer;color:#ffcf7a}
+</style></head><body>
+<header><h1>🗣 Sound Change — 歷史語言學音變模擬</h1>
+<p class="sub">把一串有先後次序的音變規則（sound changes）套用到詞表上，看詞彙一步步演化。規則寫法：<span class="mono">A &gt; B / 左環境 _ 右環境</span>，例如 <span class="mono">p &gt; b / V _ V</span>（母音之間的 p 濁化為 b）。<span class="mono">#</span> 是詞界、<span class="mono">C</span> 是子音類、<span class="mono">V</span> 是母音類、<span class="mono">[ptk]</span> 是自訂集合、<span class="mono">∅</span> 是空（刪除或插入）。同一條規則內所有符合處同時套用（不自我餵食）；規則之間則嚴格依序——次序不同，結果可以完全不同。</p></header>
+<main>
+<section class="card"><div class="row">
+<label>預設規則鏈 <select id="preset"></select></label>
+<button id="run">▶ 套用規則</button>
+<button id="reverse" class="alt">⇅ 反轉規則次序</button>
+<button id="compare" class="alt">⚖ 比較兩種次序</button>
+</div>
+<p id="presetNote" class="sub"></p>
+<div class="grid2">
+<div><label>規則（一行一條，// 開頭為註解）</label>
+<textarea id="rules" rows="9" spellcheck="false"></textarea></div>
+<div><label>詞表（一行一詞，IPA 式拼寫）</label>
+<textarea id="lexicon" rows="9" spellcheck="false"></textarea></div>
+</div>
+<p id="err" class="err" aria-live="polite"></p>
+</section>
+
+<section class="card"><h2 style="margin-top:0">📜 演化結果（點選詞彙看逐步推導）</h2>
+<div id="results"></div>
+<h3>逐步推導 <span id="derivWord" class="mono"></span></h3>
+<div id="derivation"></div>
+<div id="compareOut"></div>
+</section>
+
+<div class="grid2">
+<section class="card"><h2 style="margin-top:0">🔁 為什麼次序重要？</h2>
+<p class="sub"><b>餵食（feeding）</b>：前一條規則製造出後一條規則的輸入。例如先 <span class="mono">a &gt; e / _ i</span>（元音和諧式顎化／umlaut），詞尾 i 之後才消失，e 便成了「不透明」的痕跡——後人看不到觸發它的 i。</p>
+<p class="sub"><b>阻斷（bleeding）</b>：前一條規則先毀掉後一條規則的輸入。若詞尾 i 先消失，umlaut 就無從發生，結果是 a 而非 e。</p>
+<p class="sub"><b>逆餵食／鏈移（counterfeeding / chain shift）</b>：Grimm 定律與元音大推移都是鏈移：p&gt;f、b&gt;p 若次序反過來，新產生的 p 會再變成 f，兩個音位就合併了。用上方「比較兩種次序」親自驗證。</p></section>
+
+<section class="card"><h2 style="margin-top:0">✏️ 規則語法</h2>
+<table>
+<tr><td class="mono">p &gt; f</td><td>無條件變化</td></tr>
+<tr><td class="mono">t &gt; d / V _ V</td><td>母音之間</td></tr>
+<tr><td class="mono">f &gt; h / # _</td><td>詞首（# 為詞界）</td></tr>
+<tr><td class="mono">i &gt; ∅ / _ #</td><td>詞尾刪除</td></tr>
+<tr><td class="mono">∅ &gt; ə / C _ C</td><td>子音之間插入</td></tr>
+<tr><td class="mono">k &gt; tʃ / _ [ei]</td><td>集合環境；A、B 可為多字元序列</td></tr>
+</table>
+<p class="sub warn">簡化標示：引擎以字元為單位（tʃ、aɪ 視為兩個字元的序列，靠多字元規則整體匹配）；C／V 為保留符號，不能表示字面上的 c／v 音；不支援重音、音節結構、特徵幾何與類推變化。所有預設詞表與規則鏈都是教學極簡化版本，省略例外、借詞與中間階段，不代表完整的歷史音韻學重建。</p></section>
+</div>
+</main>
+<footer>免責聲明：本頁為非營利教育用途的歷史語言學教學模擬，預設範例經大幅簡化；實際語言演化涉及更多規則、例外與文獻證據，請勿將輸出當作學術重建結果。無外部相依，全部在本機計算。</footer>
+<script>
+"use strict";
+const VOWELS=new Set([..."aeiouyæøœɑɒɔəɚɛɜɪʊʌɐɘɵɯɨʉɤɞɑ̃ẽĩõũ"]);
+const CONSONANTS=new Set([..."bcdfghjklmnpqrstvwxzðþʃʒŋɣβɸθçɟɡɢʁħʕʔɦɱɳɲɴʙrɾɽʀʋɹɻɰlɭʎʟ"]);
+const isVowel=ch=>VOWELS.has(ch);
+const isConsonant=ch=>CONSONANTS.has(ch);
+// 環境元素：{kind:'boundary'|'C'|'V'|'set'|'lit', ch?, set?}
+function parseContext(str,side,raw){
+  const els=[];let i=0;const s=str.replace(/\s+/g,"");
+  while(i<s.length){
+    const ch=s[i];
+    if(ch==="#")els.push({kind:"boundary"});
+    else if(ch==="C")els.push({kind:"C"});
+    else if(ch==="V")els.push({kind:"V"});
+    else if(ch==="["){
+      const j=s.indexOf("]",i);
+      if(j<0)throw new Error("規則「"+raw+"」的集合缺少 ]");
+      const inner=s.slice(i+1,j);
+      if(!inner)throw new Error("規則「"+raw+"」的集合不可為空");
+      els.push({kind:"set",set:new Set([...inner])});i=j;
+    }
+    else if(ch==="∅"||ch==="0")throw new Error("規則「"+raw+"」的環境中不可用 ∅");
+    else els.push({kind:"lit",ch});
+    i++;
+  }
+  // # 只能在左環境最左端或右環境最右端
+  els.forEach((e,k)=>{
+    if(e.kind==="boundary"&&!((side==="left"&&k===0)||(side==="right"&&k===els.length-1)))
+      throw new Error("規則「"+raw+"」中 # 只能放在環境外側（詞界位置）");
+  });
+  return els;
+}
+function parseRule(line){
+  const raw=line.trim();
+  const m=raw.match(/^(.+?)\s*>\s*(.+?)(?:\s*\/\s*(.*?)\s*_\s*(.*?))?$/);
+  if(!m)throw new Error("無法解析規則「"+raw+"」，格式應為 A > B 或 A > B / 左 _ 右");
+  let from=m[1].replace(/\s+/g,""),to=m[2].replace(/\s+/g,"");
+  if(from==="∅"||from==="0")from="";
+  if(to==="∅"||to==="0")to="";
+  if(from===""&&to==="")throw new Error("規則「"+raw+"」的 A 與 B 不可同時為空");
+  const hasCtx=m[3]!==undefined;
+  const left=hasCtx?parseContext(m[3],"left",raw):[];
+  const right=hasCtx?parseContext(m[4],"right",raw):[];
+  if(from===""&&!hasCtx)throw new Error("插入規則「"+raw+"」必須給環境，否則會無限插入");
+  return {from,to,left,right,raw};
+}
+function parseRules(text){
+  return text.split("\n").map(s=>s.trim())
+    .filter(s=>s&&!s.startsWith("//"))
+    .map(parseRule);
+}
+function matchEl(el,ch){
+  if(el.kind==="C")return isConsonant(ch);
+  if(el.kind==="V")return isVowel(ch);
+  if(el.kind==="set")return el.set.has(ch);
+  return el.ch===ch;
+}
+// 檢查 chars[pos..pos+len) 位置的左右環境
+function contextOk(chars,pos,len,rule){
+  let p=pos;
+  for(let k=rule.left.length-1;k>=0;k--){
+    const el=rule.left[k];
+    if(el.kind==="boundary"){if(p!==0)return false;}
+    else{p--;if(p<0||!matchEl(el,chars[p]))return false;}
+  }
+  let q=pos+len;
+  for(let k=0;k<rule.right.length;k++){
+    const el=rule.right[k];
+    if(el.kind==="boundary"){if(q!==chars.length)return false;}
+    else{if(q>=chars.length||!matchEl(el,chars[q]))return false;q++;}
+  }
+  return true;
+}
+// 同時套用：以原詞掃描，不重疊、由左至右，輸出不回頭再掃
+function applyRule(word,rule){
+  const chars=[...word],from=[...rule.from];
+  let out="",i=0;
+  if(from.length===0){ // 插入：每個符合環境的空隙插入一次
+    for(let pos=0;pos<=chars.length;pos++){
+      if(contextOk(chars,pos,0,rule))out+=rule.to;
+      if(pos<chars.length)out+=chars[pos];
+    }
+    return out;
+  }
+  while(i<chars.length){
+    const hit=i+from.length<=chars.length&&
+      from.every((c,k)=>chars[i+k]===c)&&contextOk(chars,i,from.length,rule);
+    if(hit){out+=rule.to;i+=from.length;}
+    else{out+=chars[i];i++;}
+  }
+  return out;
+}
+function derive(word,rules){
+  const steps=[];let cur=word;
+  for(const rule of rules){
+    const next=applyRule(cur,rule);
+    steps.push({rule:rule.raw,before:cur,after:next,changed:next!==cur});
+    cur=next;
+  }
+  return {input:word,output:cur,steps};
+}
+function applyChain(words,rules){return words.map(w=>derive(w,rules));}
+function compareOrders(words,rules){
+  const fwd=applyChain(words,rules);
+  const rev=applyChain(words,[...rules].reverse());
+  return words.map((w,i)=>({word:w,forward:fwd[i].output,reversed:rev[i].output,
+    differs:fwd[i].output!==rev[i].output}));
+}
+const PRESETS=[
+ {id:"grimm",name:"Grimm 定律（原始日耳曼語，鏈移）",
+  note:"清塞音變擦音（p>f、t>θ、k>x）必須排在濁塞音清化（b>p、d>t、g>k）之前，否則新 p/t/k 會再擦化、音位合併——逆餵食次序。簡化：省略 s 之後不擦化（sp/st/sk）等例外，詞表為教學拼寫。",
+  rules:["p > f","t > θ","k > x","b > p","d > t","g > k"],
+  words:["pater","mater","tres","kanis","balu","dru","dag"]},
+ {id:"spanish",name:"拉丁語 → 西班牙語（極簡化）",
+  note:"母音間（及母音與 r 之間）清塞音濁化（lupu>lubu、kapra>kabra）、詞首 f>h（filu>hilu，實際西班牙語 hijo 另有顎化，此處省略）、kt>tʃ（nokte>notʃe，實際 noche）、詞尾 u>o。詞表為簡化拉丁形式，非完整詞源推導。",
+  rules:["kt > tʃ","f > h / # _","p > b / V _ V","t > d / V _ V","k > g / V _ V","p > b / V _ r","t > d / V _ r","k > g / V _ r","u > o / _ #"],
+  words:["lupu","vita","amiku","kapra","filu","nokte","rota"]},
+ {id:"gvs",name:"英語元音大推移 Great Vowel Shift（極簡化）",
+  note:"長母音鏈移：iː>aɪ、eː>iː、aː>eː、uː>aʊ、oː>uː。次序即逆餵食：先把 iː／uː 推走，eː／oː 才升上來而不被捲入雙母音化（若 oː>uː 排在 uː>aʊ 之前，moon 會變成 *maʊn）。簡化：省略中間階段與方言差異，詞為中古英語式教學拼寫。",
+  rules:["iː > aɪ","eː > iː","aː > eː","uː > aʊ","oː > uː"],
+  words:["tiːm","miːs","seː","naːm","moːn","huːs","riːd"]},
+ {id:"umlaut",name:"Umlaut 與詞尾失落（餵食 vs 阻斷）",
+  note:"先 a>e（下一音節有 i，此處以 _Ci 與 _CCi 兩條近似）再刪詞尾 i：e 留下、觸發者消失（逆阻斷，結果不透明）。若按「比較兩種次序」，先刪 i 則 umlaut 被阻斷，得到 a。詞表為日耳曼語式教學形式。",
+  rules:["a > e / _ C C i","a > e / _ C i","i > ∅ / _ #"],
+  words:["gasti","manni","katta","fati","hund"]},
+ {id:"custom",name:"自訂（空白範本）",
+  note:"自行編輯規則與詞表。範例：詞尾清化與母音間濁化。",
+  rules:["b > p / _ #","d > t / _ #","s > z / V _ V"],
+  words:["hund","tag","husa","wald"]}];
+const state={presetId:"grimm",results:[],selected:0};
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function currentRules(){return parseRules($("rules").value);}
+function currentWords(){
+  return $("lexicon").value.split("\n").map(s=>s.trim()).filter(Boolean);
+}
+function run(){
+  $("err").textContent="";
+  let rules,words;
+  try{rules=currentRules();words=currentWords();}
+  catch(e){$("err").textContent="⚠ "+e.message;state.results=[];return null;}
+  if(!words.length){$("err").textContent="⚠ 詞表不可為空";return null;}
+  state.results=applyChain(words,rules);
+  if(state.selected>=words.length)state.selected=0;
+  renderResults();renderDerivation();
+  return state.results;
+}
+function renderResults(){
+  let h="<table><tr><th>輸入</th><th></th><th>輸出</th><th>變化步數</th></tr>";
+  state.results.forEach((r,i)=>{
+    const n=r.steps.filter(s=>s.changed).length;
+    h+='<tr data-i="'+i+'" style="cursor:pointer'+(i===state.selected?";background:#24314a":"")+
+      '"><td class="mono">'+esc(r.input)+'</td><td>→</td><td class="mono '+(n?"chg":"")+'">'+
+      esc(r.output)+'</td><td>'+n+" / "+r.steps.length+"</td></tr>";
+  });
+  $("results").innerHTML=h+"</table>";
+  [...$("results").querySelectorAll("tr[data-i]")].forEach(tr=>
+    tr.addEventListener("click",()=>{state.selected=+tr.dataset.i;renderResults();renderDerivation();}));
+}
+function renderDerivation(){
+  const r=state.results[state.selected];
+  if(!r){$("derivation").innerHTML="";$("derivWord").textContent="";return;}
+  $("derivWord").textContent=r.input+" → "+r.output;
+  let h="<table><tr><th>#</th><th>規則</th><th>套用前</th><th>套用後</th></tr>";
+  r.steps.forEach((s,i)=>{
+    h+="<tr><td>"+(i+1)+'</td><td class="mono">'+esc(s.rule)+'</td><td class="mono">'+
+      esc(s.before)+'</td><td class="mono '+(s.changed?"chg":"")+'">'+esc(s.after)+
+      (s.changed?"":"（無變化）")+"</td></tr>";
+  });
+  $("derivation").innerHTML=h+"</table>";
+}
+function renderCompare(){
+  $("err").textContent="";
+  let rules,words;
+  try{rules=currentRules();words=currentWords();}
+  catch(e){$("err").textContent="⚠ "+e.message;return null;}
+  const cmp=compareOrders(words,rules);
+  let h="<h3>⚖ 次序比較（正序 vs 全反序）</h3><table><tr><th>輸入</th><th>正序輸出</th><th>反序輸出</th><th></th></tr>";
+  cmp.forEach(c=>{
+    h+='<tr><td class="mono">'+esc(c.word)+'</td><td class="mono">'+esc(c.forward)+
+      '</td><td class="mono">'+esc(c.reversed)+'</td><td>'+(c.differs?'<span class="chg">次序有影響</span>':"相同")+"</td></tr>";
+  });
+  $("compareOut").innerHTML=h+"</table>";
+  return cmp;
+}
+function reverseRules(){
+  const lines=$("rules").value.split("\n");
+  const ruleLines=lines.filter(s=>s.trim()&&!s.trim().startsWith("//"));
+  $("rules").value=[...ruleLines].reverse().join("\n");
+  return run();
+}
+function setPreset(id){
+  const p=PRESETS.find(x=>x.id===id)||PRESETS[0];
+  state.presetId=p.id;$("preset").value=p.id;
+  $("presetNote").textContent=p.note;
+  $("rules").value=p.rules.join("\n");
+  $("lexicon").value=p.words.join("\n");
+  state.selected=0;$("compareOut").innerHTML="";
+  return run();
+}
+function init(){
+  const sel=$("preset");
+  PRESETS.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;sel.appendChild(o);});
+  sel.addEventListener("change",()=>setPreset(sel.value));
+  $("run").addEventListener("click",run);
+  $("reverse").addEventListener("click",reverseRules);
+  $("compare").addEventListener("click",renderCompare);
+  setPreset("grimm");
+}
+window.__app={state,PRESETS,VOWELS,CONSONANTS,isVowel,isConsonant,parseRule,parseRules,
+  applyRule,derive,applyChain,compareOrders,run,renderCompare,reverseRules,setPreset,
+  currentRules,currentWords};
+init();
+</script></body></html>
